@@ -303,7 +303,7 @@ class PinePGPaymentMethod extends \Magento\Payment\Model\Method\AbstractMethod
 
         $priceInclTax = $item['price_incl_tax'];
         $itemDiscount = $item['discount_amount'];
-        $sku = $item['sku'] ?: 'ITEM_' . $item['item_id'] . '_' . rand(10000, 99999);
+        $sku = $item['sku'] ?: 'ITEM_' . $item['item_id'];
 
         $itemTotal = $priceInclTax * $qty;
 
