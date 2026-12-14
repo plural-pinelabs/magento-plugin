@@ -137,14 +137,40 @@ class PinePGPaymentMethod extends \Magento\Payment\Model\Method\AbstractMethod
                 continue;
             }
 
-            $children = $item->getProductType() === BundleProductType::TYPE_CODE
+            $productType = strtolower((string) $item->getProductType());
+            $bundleProductTypes = [
+                BundleProductType::TYPE_CODE,
+                'fixedbundle',
+                'tightbundle',
+                'custombundle',
+            ];
+            $children = in_array($productType, $bundleProductTypes, true)
                 ? $item->getChildrenItems()
                 : [];
 
+            $this->pineLogger->info('PinePG order item inspected', [
+                'item_id' => $item->getItemId(),
+                'parent_item_id' => $item->getParentItemId(),
+                'product_type' => $productType,
+                'sku' => $item->getSku(),
+                'qty_ordered' => $qty,
+                'bundle_type_supported' => in_array($productType, $bundleProductTypes, true),
+                'child_item_count' => count($children),
+            ]);
+
             if (empty($children)) {
+                if (in_array($productType, $bundleProductTypes, true)) {
+                    $this->pineLogger->warning('PinePG bundle item has no child order items; parent SKU will be used', [
+                        'item_id' => $item->getItemId(),
+                        'product_type' => $productType,
+                        'sku' => $item->getSku(),
+                    ]);
+                }
+
                 $purchaseItems[] = [
                     'item_id' => $item->getItemId(),
                     'name' => $item->getName(),
+                    'product_type' => $productType,
                     'sku' => $item->getSku(),
                     'qty' => $qty,
                     'price_incl_tax' => (float) $item->getBasePriceInclTax(),
@@ -165,6 +191,17 @@ class PinePGPaymentMethod extends \Magento\Payment\Model\Method\AbstractMethod
                 }
 
                 $rowTotal = (float) $child->getBasePriceInclTax() * $childQty;
+                $this->pineLogger->info('PinePG bundle child order item found', [
+                    'parent_item_id' => $item->getItemId(),
+                    'parent_sku' => $item->getSku(),
+                    'child_item_id' => $child->getItemId(),
+                    'child_parent_item_id' => $child->getParentItemId(),
+                    'child_product_type' => $child->getProductType(),
+                    'child_sku' => $child->getSku(),
+                    'child_qty_ordered' => $childQty,
+                    'child_base_unit_price_incl_tax' => (float) $child->getBasePriceInclTax(),
+                    'child_base_row_total_incl_tax' => $rowTotal,
+                ]);
                 $childRows[] = [
                     'item' => $child,
                     'qty' => $childQty,
@@ -177,6 +214,7 @@ class PinePGPaymentMethod extends \Magento\Payment\Model\Method\AbstractMethod
                 $purchaseItems[] = [
                     'item_id' => $item->getItemId(),
                     'name' => $item->getName(),
+                    'product_type' => $productType,
                     'sku' => $item->getSku(),
                     'qty' => $qty,
                     'price_incl_tax' => (float) $item->getBasePriceInclTax(),
@@ -198,6 +236,7 @@ class PinePGPaymentMethod extends \Magento\Payment\Model\Method\AbstractMethod
                 $purchaseItems[] = [
                     'item_id' => $child->getItemId(),
                     'name' => $child->getName(),
+                    'product_type' => $child->getProductType(),
                     'sku' => $child->getSku(),
                     'qty' => $childRow['qty'],
                     'price_incl_tax' => $allocatedTotal / $childRow['qty'],
@@ -283,7 +322,7 @@ class PinePGPaymentMethod extends \Magento\Payment\Model\Method\AbstractMethod
             continue;
         }
 
-        $this->pineLogger->info("Item: {$item['name']}, SKU: $sku, PriceInclTax: $priceInclTax, Qty: $qty, ItemDiscount: $itemDiscount, CartDiscountShare: $cartDiscountShare, FinalPrice: $finalItemPricePaise");
+        $this->pineLogger->info("Item: {$item['name']}, ProductType: {$item['product_type']}, SKU: $sku, PriceInclTax: $priceInclTax, Qty: $qty, ItemDiscount: $itemDiscount, CartDiscountShare: $cartDiscountShare, FinalPrice: $finalItemPricePaise");
 
         for ($i = 0; $i < $qty; $i++) {
             $products[] = [
